@@ -26,7 +26,7 @@ ros2 topic info /cmd_vel
 ```
 
 - `/ros_image/jpeg` 的消息应为 `sensor_msgs/msg/CompressedImage`；如果是其他消息，先查清类型。
-- 帧率应至少满足拟运行的 20Hz；如果原相机实际发布 10Hz，本项目转换器不会用旧帧重复伪造 20Hz。
+- 用 `ros2 topic hz` 测量原生帧率（预期约 30FPS）。原始录包不降为 20FPS；若实际只有 10FPS，转换器不会通过重复旧图伪造 20/30FPS 新帧。
 - 检查曝光/白平衡是否稳定、图像有无翻转。固定相机支架并做好位置标记。
 - 验证 `/cmd_vel` 的 `linear.x` 是 m/s、`angular.z` 是 rad/s，确认相机、坐标系和底盘的左右转向符号一致。
 
@@ -47,10 +47,10 @@ ros2 bag info /root/bags/act_demo_001
 
 建议命名：`straight_001`、`curve_left_001`、`curve_right_001`、`recovery_left_001`、`recovery_right_001`。**只接受人工自愿纠偏**，不要故意在危险距离内制造险情。
 
-把 3–5 条 bag 拷贝到 PC；每条跑 `x5act-bag`。`summary.json` 中主要检查：
+把 3–5 条 bag 拷贝到 PC；每条跑 `x5act-bag --fps 30`（或选 20/25）；同一 LeRobot 数据集必须使用统一目标 FPS。`summary.json` 中主要检查：
 
-1. `aligned_samples` 是否接近真实有效时长 × 20（允许掉帧，但必须分析原因）。
-2. `source_image_gap_p95_ms` 是否接近 50ms；高于 60–80ms 表明采集质量要进一步检查。
+1. `aligned_samples` 是否接近真实有效时长 × `summary.json` 的 `fps`（允许掉帧，但必须分析原因）。
+2. 原生 30FPS 相机的 `source_image_gap_p95_ms` 通常接近 33.3ms；明显更大或多处时间空档时要检查丢帧。
 3. `dropped` 的 `stale_command`、`image_skew` 和 `duplicate_image` 是否显著。
 4. `frames/` 中相机方向、色彩和可通行路面是否合理。
 5. `samples.csv` 中 `vx`、`wz` 是否具有实际变化；如果几乎全零，检查是否选错命令话题或录包处于刹车状态。

@@ -1,4 +1,4 @@
-# RDK X5 纯视觉模仿学习 / 瘦身 ACT — 工程启动包 v0.1
+# RDK X5 纯视觉模仿学习 / 瘦身 ACT — 工程启动包 v0.1.1
 
 > **状态：数据侧与安全逻辑 MVP，尚未完成模型训练、BPU 编译或车端 ROS 2 控制。**
 >
@@ -15,11 +15,24 @@
 5. **先导出并压测推理头 CPU ONNX：** 确认 A55 能否稳定低于时延预算；然后再编译 BPU 视觉骨干。
 6. **硬件安全复核后做架空轮子、低速、纠偏采集：** 必须有外部急停和 MCU 指令超时保护。
 
+### 可配置 FPS：采集、训练、推理、控制相互独立
+
+| 环节 | MVP 基线 | 关键约束 |
+| --- | --- | --- |
+| 相机和 ROS 2 原始 bag | 原生约 30 FPS | 不主动抽帧 |
+| staging / LeRobot | 默认 30Hz，可用 `--fps 20/25/30` | 同一训练数据集统一 FPS |
+| ACT 推理 | 初期目标 20Hz，可提升 30Hz | X5 必须实测时延 |
+| `/cmd_vel` 控制 | 初期目标 20Hz，可配置 | 动作序列时间必须与训练一致或显式转换 |
+
+`chunk_size=12` 在 30Hz 数据集对应 **0.4s**，在 20Hz 对应 **0.6s**。不能把 30Hz 训练得到的动作逐步按 20Hz 播放，否则改变了轨迹时间尺度。
+
+30Hz 用整数纳秒的**有理时间网格**（33,333,333 / 33,333,334 ns），不会因为 30 不能整除 1e9 而报错或逐帧积累截断误差。详见 `docs/FPS_CONFIGURATION.md`。`configs/act_mvp.yaml` 是设计参考，目前 CLI 不会自动读取它，请用 `x5act-bag --fps 30` 指定目标数据频率。
+
 ## 2. 文件结构
 
 ```text
 configs/act_mvp.yaml            规格化配置基线（不是已验证的原生 LeRobot 配置）
-src/x5_act/align.py             20 Hz 图像最近邻 /cmd_vel ZOH / 可选 odom 对齐
+src/x5_act/align.py             可配置 FPS 图像最近邻 /cmd_vel ZOH / 可选 odom 对齐
 src/x5_act/rosbag_to_staging.py 双遍读取 ROS 2 bag，导出 PNG + samples.csv
 src/x5_act/to_lerobot.py        v2.1 数据集适配器（强制检查版本）
 src/x5_act/preprocess.py        RGB/等比例黑边补齐及参考 NCHW 归一化
@@ -67,7 +80,7 @@ ros2 topic hz /ros_image/jpeg
 ros2 topic type /cmd_vel
 ```
 
-推荐先记录 **3–5 条，每条 20–60 秒**，覆盖直线、缓弯、急弯、纠偏（总量不作为训练充分性的保证）。当前工具默认把每条 bag 视为**一个 episode**：
+推荐先记录 **3–5 条，每条 20–60 秒**，覆盖直线、缓弯、急弯、纠偏（总量不作为训练充分性的保证）。原始 bag 按相机原生速率记录，**不会限制为 20 FPS**；后续再选择训练数据集 FPS。当前工具默认把每条 bag 视为**一个 episode**：
 
 ```bash
 # 摄像头/遥控/安全系统运行后，录一条；Ctrl-C 结束该条
@@ -77,7 +90,7 @@ ros2 bag record -o /root/bags/act_demo_001 /ros_image/jpeg /cmd_vel
 
 **录制前务必验证：** 录到的 `/cmd_vel` 是可靠遥控指令而非错接的空值；控制方向、速度单位正确；即使 ROS 2 进程卡住 MCU 也会超时制动。建议同时记录遥控手柄指令、最终发往底盘的命令和实际里程计（若可用），但训练只选定一个明确语义的动作标签话题。
 
-## 5. ROS 2 bag -> 20 Hz 中间数据
+## 5. ROS 2 bag -> 可配置 FPS 中间数据
 
 先把 bag 目录复制到 PC，例如 `<your_pc>/bags/act_demo_001`。Windows：
 
@@ -93,16 +106,17 @@ x5act-bag \
   --out ./staging/episode_001 \
   --image-topic /ros_image/jpeg \
   --cmd-topic /cmd_vel \
-  --state-mode zeros
+  --state-mode zeros \
+  --fps 30
 ```
 
 如果 `/odom` 具有有效真实速度，也可以采用 `--state-mode odom --odom-topic /odom`，但训练和部署必须同用该模式；不能训练用 odom、部署时置零。两种模式应分别训练模型。
 
 输出：`frames/000000.png`、`samples.csv`、`summary.json`。图像 224×224 RGB，**按原宽高比 letterbox 补黑边**，避免强制拉伸改变车道几何。读取视频数据采用双遍流式提取，不将整条压缩图像流加载到内存。
 
-**时间对齐规则：** 统一使用 bag 记录时间戳（不混用 ROS Header 与 bag 时间）；20Hz 栅格选择距采样点最近的相机帧（最大差 25ms），动作标签取最后一条不晚于采样时刻的 `/cmd_vel`（ZOH，最长容许 200ms），过旧直接丢弃。图像出现重复采样也会丢弃。`action_lead_ms` 默认 0，只有测量过人工操控和图像延迟后才能改变。**由于丢帧会使时间网格出现空档，后续 LeRobot 转换器按连续时间段拆分 episode；默认拒绝长度小于 12 帧的片段，不能将有空档的轨迹压缩拼接。**
+**时间对齐规则：** 统一使用 bag 记录时间戳（不混用 ROS Header 与 bag 时间）；目标 FPS 栅格选择距采样点最近的相机帧（最大差 25ms），动作标签取最后一条不晚于采样时刻的 `/cmd_vel`（ZOH，最长容许 200ms），过旧直接丢弃。图像出现重复采样也会丢弃。`action_lead_ms` 默认 0，只有测量过人工操控和图像延迟后才能改变。**由于丢帧会使时间网格出现空档，后续 LeRobot 转换器按连续时间段拆分 episode；默认拒绝长度小于 12 帧的片段，不能将有空档的轨迹压缩拼接。**
 
-请打开几张 `frames/*.png` 检查左右方向、红绿颜色、摄像头视场与训练图像尺寸；查看 `summary.json` 中丢帧数、图像 95 分位间隔、命令年龄。图像时间轴没有达到 20Hz 的 bag **不能**靠重复图片伪装成真正 20Hz 数据。
+请打开几张 `frames/*.png` 检查左右方向、红绿颜色、摄像头视场与训练图像尺寸；查看 `summary.json` 中丢帧数、图像 95 分位间隔、命令年龄。相机实际帧率低于目标 FPS 时，**不能**靠重复图片伪装为新的有效图像；应分析丢帧或降低 `--fps`。
 
 ## 6. 中间数据 -> LeRobot v2.1 数据集
 
@@ -116,7 +130,7 @@ x5act-lerobot \
   --task lane_following
 ```
 
-转换器会检查 `CODEBASE_VERSION == v2.1`，不满足就拒绝生成；不会靠伪造 `meta/info.json` 假装版本匹配。`dataset` 输出包含：
+转换器自动读取 staging 的 `summary.json` 中的 FPS，同一 LeRobot 数据集内必须统一 FPS，也可用 `--fps 30` 显式核验。转换器还会检查 `CODEBASE_VERSION == v2.1`，不满足就拒绝生成；不会靠伪造 `meta/info.json` 假装版本匹配。`dataset` 输出包含：
 
 - `observation.images.front`：单目 RGB，`[3,224,224]` 的视觉特征定义。
 - `observation.state`：`[vx,wz]`，由 `--state-mode` 决定，默认两维恒零占位（当前官方导出工具预期存在此字段）。
@@ -131,7 +145,7 @@ x5act-lerobot \
 | 参数 | MVP 值 | 原因 |
 | --- | ---: | --- |
 | 图像 | 224×224 RGB | 视觉特征预计为 7×7（ResNet18 标准末级下采样） |
-| `chunk_size` | 12 | 预测未来 12 个 20Hz 动作点 |
+| `chunk_size` | 12 | 预测未来 12 个动作点（30Hz=0.4s；20Hz=0.6s） |
 | `n_action_steps` | **1** | 时序集成必须每个控制 tick 重新推理 |
 | `temporal_ensemble_coeff` | 0.01 | LeRobot ACT 时序集成的常用基线 |
 | `dim_model` / `dim_feedforward` | 128 / 512 | 先压缩 Transformer 计算量 |

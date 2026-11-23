@@ -61,6 +61,11 @@ class SafetyConfig:
     max_image_age_ms: float = 120.0
     max_deadman_age_ms: float = 150.0
     max_command_age_ms: float = 120.0
+    control_hz: float = 20.0  # configurable, not coupled to camera FPS
+
+    def __post_init__(self):
+        if not math.isfinite(self.control_hz) or self.control_hz <= 0:
+            raise ValueError("control_hz must be a finite positive number")
 
 
 @dataclass(frozen=True)
@@ -104,8 +109,8 @@ class SafetyGate:
                 return 0.0, 0.0, reason
         out_v = max(0.0, min(conf.max_v, float(vx)))
         out_w = max(-conf.max_abs_w, min(conf.max_abs_w, float(wz)))
-        # First enable also ramps from rest (assume one nominal 20 Hz tick).
-        dt = (1.0 / 20.0 if self.last_update_ns is None or now_ns <= self.last_update_ns
+        # First enable ramps from rest over one configured control cycle.
+        dt = (1.0 / conf.control_hz if self.last_update_ns is None or now_ns <= self.last_update_ns
               else min((now_ns - self.last_update_ns) / 1e9, 0.25))
         max_dv = conf.max_accel * dt
         max_dw = conf.max_angular_accel * dt

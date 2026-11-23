@@ -17,3 +17,9 @@ python -m compileall -q src tools tests
 - **不可从本次测试推出：** 20Hz 上板能力、真实道路上的避障/路标识别、量化精度、实车安全性。
 
 实现验收优先顺序：数据/时间/相机 > LeRobot 环境锁定 > CPU head Bench > BPU Vision 编译 > 不接电机实测 > 安全闭环。
+
+## v0.1.1 帧率可配置修订
+
+- 用逐 tick 整数纳秒舍入支持 20/24/25/30Hz，避免 30Hz 时 1e9 整除限制和定长截断误差。
+- LeRobot 数据集的 FPS 从 staging 自动推断；不同 FPS 轨迹不得混入同一数据集。安全限幅改为使用 `SafetyConfig.control_hz`。
+- 增加 30Hz 与跨频率回归测试。此前 **21 passed** 属于旧版本记录，本次提交需重新运行 `python -m pytest -q`；不宣称已实测 RDK X5 30Hz 闭环。

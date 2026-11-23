@@ -1,4 +1,4 @@
-"""ROS 2 bag (MCAP / SQLite3) to lossless 20 Hz staging episodes.
+"""ROS 2 bag (MCAP / SQLite3) to lossless configurable-FPS staging episodes.
 
 Two passes: timestamp/commands only, then decode only chosen video frames.
 Each bag should represent ONE intentional demonstration episode.
@@ -182,7 +182,7 @@ def main(argv=None):
     p.add_argument("--image-topic", default="/ros_image/jpeg")
     p.add_argument("--cmd-topic", default="/cmd_vel")
     p.add_argument("--odom-topic", default="/odom")
-    p.add_argument("--fps", type=int, default=20)
+    p.add_argument("--fps", type=int, default=30, help="Target dataset FPS, e.g. 20, 25 or 30; original bag recording is not modified")
     p.add_argument("--max-image-skew-ms", type=float, default=25)
     p.add_argument("--max-command-age-ms", type=float, default=200)
     p.add_argument("--action-lead-ms", type=float, default=0)

@@ -41,7 +41,7 @@ def test_two_pass_bag_export_without_real_ros2(monkeypatch, tmp_path):
     monkeypatch.setitem(sys.modules,'rosbags',module)
     monkeypatch.setitem(sys.modules,'rosbags.highlevel',highlevel)
     out=tmp_path/'episode_01'
-    summary=export_bag(tmp_path/'bag',out,'/ros_image/jpeg','/cmd_vel',config=AlignmentConfig())
+    summary=export_bag(tmp_path/'bag',out,'/ros_image/jpeg','/cmd_vel',config=AlignmentConfig(fps=20))
     assert summary['aligned_samples']==6
     pngs=sorted((out/'frames').glob('*.png'))
     assert len(pngs)==6

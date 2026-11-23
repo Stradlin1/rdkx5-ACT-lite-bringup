@@ -1,17 +1,19 @@
-# Design baseline / parameter reference. Do NOT pass as a direct lerobot-train config
-# unless your pinned LeRobot version's config loader has been verified.
+# Design reference only: CLI tools do not yet parse this YAML.
 dataset_format: v2.1
 capture:
-  fps: 20
+  camera_nominal_fps: 30  # hardware nominal; raw ROS bag is NOT frame-throttled
+  record_native_fps: true
   camera_topic: /ros_image/jpeg
   command_topic: /cmd_vel
   odom_topic: /odom
   timestamp_source: rosbag_receive_time
+dataset:
+  target_fps: 30  # x5act-bag --fps 30; 20/25/30 supported
   max_image_skew_ms: 25
   max_command_age_ms: 200
-  action_lead_ms: 0  # only change after measuring teleop/camera latency
+  action_lead_ms: 0
   resize: letterbox_224_rgb
-  state_mode: zeros  # change to odom only if valid and available on board
+  state_mode: zeros
 act:
   image_key: observation.images.front
   state_key: observation.state
@@ -20,8 +22,8 @@ act:
   image_size: [3, 224, 224]
   state_dim: 2
   action_dim: 2
-  chunk_size: 12
-  n_action_steps: 1  # REQUIRED for ACT temporal ensembling
+  chunk_size: 12  # future 0.4s at 30Hz; 0.6s at 20Hz
+  n_action_steps: 1
   temporal_ensemble_coeff: 0.01
   dim_model: 128
   dim_feedforward: 512
@@ -30,6 +32,9 @@ act:
   n_decoder_layers: 1
   latent_dim: 16
   use_vae: true
+runtime:
+  inference_hz: 20  # initial goal; independent of capture/dataset
+  control_hz: 20    # tunable; not a fixed code constant
 hardware:
   march: bayes-e
   vision_opset: 11

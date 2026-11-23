@@ -6,7 +6,7 @@
 
 | 原稿 | 风险/问题 | v1.1 修正 |
 | --- | --- | --- |
-| `chunk_size=12, n_action_steps=12` + Temporal Ensembling | LeRobot ACT 在启用 temporal ensemble 时要求 `n_action_steps=1`；否则每 12 步才重算导致开环执行 | 使用 `chunk_size=12, n_action_steps=1, coeff=0.01`，20Hz 重算动作块 |
+| `chunk_size=12, n_action_steps=12` + Temporal Ensembling | LeRobot ACT 在启用 temporal ensemble 时要求 `n_action_steps=1`；否则每 12 步才重算导致开环执行 | 使用 `chunk_size=12, n_action_steps=1, coeff=0.01`，每个策略 tick 重算动作块 |
 | RDK X5 端视觉 3–5ms、CPU 头 8–15ms、整链 15–30ms | 未见针对这份模型和 X5 的实测；ORT 不等于 PyTorch、数字不含图像采集队列 | 全部视为假设；先测 A55 头 p50/p95/p99，再测 BPU 视觉及传输；按 camera-ready -> publish + camera-age 两组时间测 |
 | “模型缩减至原版 1/10” | ResNet18 视觉骨干未缩小，缩减的是 Transformer 部分，不能推断总参数/总耗时缩到 1/10 | 只说 Transformer 缩减；实际统计全模型和分段的参数、MACs、峰值内存 |
 | `img_feat=[1,128,7,7]` 即可拼接 CPU 头 | LeRobot ACT CPU 头还需要 latent token、state token、二维位置编码、encoder/decoder，输出需按训练归一化反变换 | 采用官方模块 wrapper 方式拆分，逐层做 PyTorch/ORT 数值对比 |
@@ -14,7 +14,7 @@
 | `state` 不存在置零即可 | 如果训练真实 odom、部署置零，会造成严重分布偏移；官方示例的 Transformer wrapper 依赖 state | 首轮全程 zeros，或有实测 odom 则始终采用 odom；两种模式不能混用 |
 | 纯视觉且额外雷达/超声安全 | 不是“严格无其他传感器”的系统，但可以是“纯视觉策略 + 独立安全层” | 术语统一，并规定安全传感器不参与主策略预测 |
 | 仅通过离线动作曲线判断泛化 | 历史数据高度相关，离线 MAE 不能证明闭环长期安全 | episode/场地/照明隔离验证 + 车端闭环人工接管率/连续完成率 |
-| 4GB OOM 用 Swap | Swap 会降低稳定性且产生长尾延迟，无法保障 20 Hz | 降低 ROS 缓冲与节点数量，减少内存拷贝，必要时缩 CNN 模型，不依赖 Swap 达到实时性 |
+| 4GB OOM 用 Swap | Swap 会降低稳定性且产生长尾延迟，无法保障实时目标频率 | 降低 ROS 缓冲与节点数量，减少内存拷贝，必要时缩 CNN 模型，不依赖 Swap 达到实时性 |
 | 遇复杂避障改 Diffusion Policy | DDIM 多轮迭代更可能恶化边缘 CPU 延迟；单幅图像也无法判断未观察到的任务目标 | 优先加入任务/路口意图标签或 deterministic lightweight CNN-BC/GRU；Diffusion 只作为后续离线研究 |
 
 ## 实际可实施的并行技术路线
@@ -29,11 +29,12 @@
 
 注意原版 LeRobot ACT 模型在推理时只在非训练分支使用零 latent，**VAE 的训练编码器不需要转到车端**，但必须保留主策略前向运算的所有依赖参数，不能只取一个普通 `nn.TransformerEncoder` 代替已训练头。
 
-## 20Hz 时延与观测延迟
+## 可配置频率下的时延与观测延迟
 
-- 控制周期为 50ms，`model inference <35ms` 只是子预算，不代表 `camera -> wheel <35ms`。
+- 相机按原生帧率（预期 30 FPS）录包，先保存完整数据；dataset FPS 与在线控制频率单独配置。
+- 20Hz 控制周期为 50ms、30Hz 为 33.33ms。`model inference <35ms` 仅可能是 20Hz 子预算，对 30Hz 已超周期，且不代表 `camera -> wheel <35ms`。
 - 必须单独记录：采集帧到达间隔、采集时间与推理起始时间差、视频解码/缩放、BPU 调用、DMA/缓存拷贝、CPU ORT、动作集成/反归一化、安全门、ROS 发布和底盘响应。
-- 推荐性能准入门槛（工程建议，非现有测量）：完整运行 1000+ 帧后，**ready-to-command p95 <45ms，p99 <50ms**，同时图像年龄稳定、没有持续积压；若低于要求先在 X5 上测线程数量、缓存与消息队列，必要时降低策略频率或切换 CNN-BC。
+- 建议性能准入门槛（工程建议，非现有测量）：运行 1000+ 帧后，**ready-to-command p95 < 控制周期 90%，p99 < 控制周期**（20Hz 约 45/50ms，30Hz 约 30/33.33ms）；图像年龄稳定、没有持续积压。否则优化推理、队列和缓存，或选择更低的策略频率/CNN-BC。
 - 不能将 CPU `4线程`视为一定最优；A55 L2/LPDDR 开销可能使 2 线程更快，必须比较 p95/p99 和 CPU 温度频率。
 
 ## 时序和标签语义
@@ -47,7 +48,7 @@
 
 | Gate | 条件 | 当前状态 |
 | --- | --- | --- |
-| G0 话题检查 | 20Hz RGB 相机 + Twist 遥控 + MCU watchdog + 急停 + 摄像头新鲜度可见 | 需要实车 |
+| G0 话题检查 | 原生 30FPS RGB 相机 + 可配置策略频率 + Twist 遥控 + MCU watchdog + 急停 + 摄像头新鲜度可见 | 需要实车 |
 | G1 数据小样 | 3–5 episode，双遍采样，色彩/左右/shape/单位/时间偏差报告合格 | 工具已写，需实测 |
 | G2 训练数据 | v2.1 成功加载、按 episode 分组、归一化统计正常 | 适配器已写，需锁定 LeRobot |
 | G3 ACT CPU 头 | 与 PyTorch CPU 输出对齐，X5 p95/p99 达标 | 待训练与上板 |
