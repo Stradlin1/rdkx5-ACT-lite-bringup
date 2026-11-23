@@ -1,10 +1,14 @@
 #!/bin/sh
-# Example ONLY for a pinned LeRobot v2.1-dataset-compatible CLI; verify --help.
+# M1.1: pinned D-Robotics/lerobot uses python -m lerobot.scripts.train (no lerobot-train entry point).
+# Example only: DO NOT TRAIN until M1.2 validates the RTX 5060 CUDA/torch compatibility.
 # Usage: sh tools/train_act_example.sh /absolute/path/to/lerobot_dataset
 set -eu
 if [ "$#" -ne 1 ]; then echo 'Usage: sh tools/train_act_example.sh <dataset_root>' >&2; exit 2; fi
-if ! command -v lerobot-train >/dev/null 2>&1; then echo 'lerobot-train not installed; pin D-Robotics/lerobot version first' >&2; exit 1; fi
-lerobot-train \
+if ! python -c 'import lerobot.scripts.train' >/dev/null 2>&1; then
+  echo 'Pinned D-Robotics/lerobot not importable; see docs/M1_1_UPSTREAM_LOCK.md' >&2
+  exit 1
+fi
+python -m lerobot.scripts.train \
   --dataset.repo_id=local/rdk-x5-act \
   --dataset.root="$1" \
   --policy.type=act \

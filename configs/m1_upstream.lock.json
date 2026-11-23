@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "status": "source-pinned, not yet runtime-tested",
+  "lerobot": {
+    "repository": "https://github.com/D-Robotics/lerobot",
+    "commit": "51e0e2507c3c0324b2e7e6c98b6098507a7cc4e5",
+    "source_path": "lerobot/common/policies/act/modeling_act.py",
+    "configuration_path": "lerobot/common/policies/act/configuration_act.py",
+    "dataset_path": "lerobot/common/datasets/lerobot_dataset.py",
+    "python_import": "lerobot.common.policies.act.modeling_act",
+    "policy_class": "ACTPolicy",
+    "network_class": "ACT",
+    "config_class": "ACTConfig",
+    "dataset_codebase_version": "v2.1"
+  },
+  "export_tools": {
+    "repository": "https://github.com/D-Robotics/rdk_LeRobot_tools",
+    "commit": "326ea043be204de25223d95c7d918efe8672dc66",
+    "source_path": "export_bpu_actpolicy.py",
+    "vision_class": "BPU_ACTPolicy_VisionEncoder",
+    "head_class": "BPU_ACTPolicy_TransformerLayers"
+  },
+  "architecture": {
+    "image_key": "observation.images.front",
+    "state_key": "observation.state",
+    "action_key": "action",
+    "image_shape": [
+      1,
+      3,
+      224,
+      224
+    ],
+    "state_shape": [
+      1,
+      2
+    ],
+    "visual_feature_shape": [
+      1,
+      128,
+      7,
+      7
+    ],
+    "action_chunk_shape": [
+      1,
+      12,
+      2
+    ],
+    "vision_backbone": "resnet18",
+    "dim_model": 128,
+    "dim_feedforward": 512,
+    "n_heads": 4,
+    "n_encoder_layers": 2,
+    "n_decoder_layers": 1,
+    "latent_dim": 16,
+    "chunk_size": 12,
+    "n_action_steps": 1,
+    "temporal_ensemble_coeff": 0.01,
+    "use_vae": true,
+    "pretrained_backbone_weights_for_offline_smoke": null
+  },
+  "required_act_attributes": [
+    "backbone",
+    "encoder_img_feat_input_proj",
+    "encoder_latent_input_proj",
+    "encoder_robot_state_input_proj",
+    "encoder_1d_feature_pos_embed",
+    "encoder_cam_feat_pos_embed",
+    "encoder",
+    "decoder",
+    "decoder_pos_embed",
+    "action_head"
+  ],
+  "required_config_fields": [
+    "vision_backbone",
+    "dim_model",
+    "dim_feedforward",
+    "n_heads",
+    "n_encoder_layers",
+    "n_decoder_layers",
+    "latent_dim",
+    "chunk_size",
+    "n_action_steps",
+    "temporal_ensemble_coeff",
+    "use_vae",
+    "pretrained_backbone_weights"
+  ],
+  "notes": [
+    "This lock fixes Git source revisions and source API, not a working CUDA wheel environment.",
+    "D-Robotics/lerobot pyproject declares torch>=2.2.1,<2.7; RTX 5060 GPU requires a different validated PyTorch/CUDA stack.",
+    "Official exporter targets BPU for both subgraphs; our project will keep ACT head on X5 CPU only after independent ONNX verification."
+  ]
+}

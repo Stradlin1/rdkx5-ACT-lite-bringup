@@ -28,6 +28,16 @@
 
 30Hz 用整数纳秒的**有理时间网格**（33,333,333 / 33,333,334 ns），不会因为 30 不能整除 1e9 而报错或逐帧积累截断误差。详见 `docs/FPS_CONFIGURATION.md`。`configs/act_mvp.yaml` 是设计参考，目前 CLI 不会自动读取它，请用 `x5act-bag --fps 30` 指定目标数据频率。
 
+## M1.1：已锁定上游源码版本
+
+M1.1 将 D-Robotics/lerobot 和 rdk_LeRobot_tools 固定到完整 Git commit，并新增源代码结构检查器。执行方法及 GPU 兼容性风险详见 [docs/M1_1_UPSTREAM_LOCK.md](docs/M1_1_UPSTREAM_LOCK.md)。**仅完成上游源代码契约，尚未在 RTX 5060 CUDA 上安装和实测；当前 fork 的 `torch<2.7` 约束与 RTX 5060 的 Blackwell 支持存在冲突，需在 M1.2 解决。**
+
+```bash
+python tools/check_m1_upstream.py
+# 安装并通过 CPU 依赖检查后:
+python tools/check_m1_upstream.py --smoke
+```
+
 ## 2. 文件结构
 
 ```text
@@ -42,6 +52,9 @@ src/x5_act/ort_bench.py         在实际 X5 上压测已有 transformer_head.on
 tools/probe_board.sh            只读车端环境探测
 tools/record_demo.sh            一次轨迹一次录包
 tools/train_act_example.sh      固定分支后才可使用的训练命令示例
+configs/m1_upstream.lock.json    M1.1 两个上游仓库的完整 Git SHA 和网络契约
+tools/check_m1_upstream.py      验证已克隆的两个上游仓库 / 可选 CPU smoke
+docs/M1_1_UPSTREAM_LOCK.md      模型结构、固定版本、安装风险与下一步
 docs/ARCHITECTURE_REVIEW.md     架构更正、性能验证门槛、风险
 docs/BOARD_PREPARATION.md       车端采集流程和验收表
 tests/                         可独立测试，无需 RDK 板卡
