@@ -1,0 +1,39 @@
+# Design baseline / parameter reference. Do NOT pass as a direct lerobot-train config
+# unless your pinned LeRobot version's config loader has been verified.
+dataset_format: v2.1
+capture:
+  fps: 20
+  camera_topic: /ros_image/jpeg
+  command_topic: /cmd_vel
+  odom_topic: /odom
+  timestamp_source: rosbag_receive_time
+  max_image_skew_ms: 25
+  max_command_age_ms: 200
+  action_lead_ms: 0  # only change after measuring teleop/camera latency
+  resize: letterbox_224_rgb
+  state_mode: zeros  # change to odom only if valid and available on board
+act:
+  image_key: observation.images.front
+  state_key: observation.state
+  action_key: action
+  vision_backbone: resnet18
+  image_size: [3, 224, 224]
+  state_dim: 2
+  action_dim: 2
+  chunk_size: 12
+  n_action_steps: 1  # REQUIRED for ACT temporal ensembling
+  temporal_ensemble_coeff: 0.01
+  dim_model: 128
+  dim_feedforward: 512
+  n_heads: 4
+  n_encoder_layers: 2
+  n_decoder_layers: 1
+  latent_dim: 16
+  use_vae: true
+hardware:
+  march: bayes-e
+  vision_opset: 11
+  head_onnx_opset: 13
+  test_cpu_threads: [1, 2, 4]
+  max_motion_command_v_mps: 0.25
+  e_stop_required: true

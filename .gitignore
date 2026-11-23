@@ -1,0 +1,15 @@
+__pycache__/
+.pytest_cache/
+*.pyc
+*.egg-info/
+.venv/
+*.bin
+*.onnx
+*.safetensors
+*.pt
+*.hbm
+runs/
+outputs/
+data/
+staging/
+bags/

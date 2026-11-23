@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rdk-x5-act-starter"
+version = "0.1.0"
+description = "ROS 2 bag staging, LeRobot v2.1 adapter, and safe ACT control primitives for RDK X5"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.23,<3", "Pillow>=9.0", "rosbags>=0.10,<1"]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+board-bench = ["onnxruntime>=1.17"]
+
+[project.scripts]
+x5act-bag = "x5_act.rosbag_to_staging:main"
+x5act-lerobot = "x5_act.to_lerobot:main"
+x5act-ort-bench = "x5_act.ort_bench:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
